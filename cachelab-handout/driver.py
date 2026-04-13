@@ -1,0 +1,128 @@
+#!/usr/bin/python3
+#
+# driver.py - The driver tests the correctness of the student's cache
+#     simulator and the correctness and performance of their transpose
+#     function. It uses ./test-csim to check the correctness of the
+#     simulator and it runs ./test-trans on three different sized
+#     matrices (32x32, 64x64, and 61x67) to test the correctness and
+#     performance of the transpose function.
+#
+
+import subprocess
+import re
+import sys
+import argparse
+
+
+def computeMissScore(miss, lower, upper, full_score):
+    if miss <= lower:
+        return full_score
+    if miss >= upper:
+        return 0
+
+    score = float(miss - lower)
+    range_val = float(upper - lower)
+    return round((1 - score / range_val) * full_score, 1)
+
+
+def run_command(cmd):
+    result = subprocess.run(cmd, shell=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    return result.stdout
+
+
+def main():
+    # Configure maxscores here
+    maxscore = {
+        'csim': 27,
+        'transc': 1,
+        'trans32': 8,
+        'trans64': 8,
+        'trans61': 10
+    }
+
+    # Parse the command line arguments
+    parser = argparse.ArgumentParser()
+    parser.add_argument("-A", action="store_true", dest="autograde",
+                        help="emit autoresult string for Autolab")
+    args = parser.parse_args()
+    autograde = args.autograde
+
+    # Check the correctness of the cache simulator
+    print("Part A: Testing cache simulator")
+    print("Running ./test-csim")
+    stdout_data = run_command("./test-csim")
+
+    resultsim = []
+    for line in stdout_data.splitlines():
+        if re.match(r"TEST_CSIM_RESULTS", line):
+            resultsim = re.findall(r'(\d+)', line)
+        else:
+            print(f"{line}")
+
+    # Check the correctness and performance of the transpose function
+    print("Part B: Testing transpose function")
+
+    print("Running ./test-trans -M 32 -N 32")
+    stdout_data = run_command("./test-trans -M 32 -N 32 | grep TEST_TRANS_RESULTS")
+    result32 = re.findall(r'(\d+)', stdout_data)
+
+    print("Running ./test-trans -M 64 -N 64")
+    stdout_data = run_command("./test-trans -M 64 -N 64 | grep TEST_TRANS_RESULTS")
+    result64 = re.findall(r'(\d+)', stdout_data)
+
+    print("Running ./test-trans -M 61 -N 67")
+    stdout_data = run_command("./test-trans -M 61 -N 67 | grep TEST_TRANS_RESULTS")
+    result61 = re.findall(r'(\d+)', stdout_data)
+
+    # Compute the scores for each step
+    csim_cscore = list(map(int, resultsim[0:1]))
+    trans_cscore = int(result32[0]) * int(result64[0]) * int(result61[0])
+
+    miss32 = int(result32[1])
+    miss64 = int(result64[1])
+    miss61 = int(result61[1])
+
+    trans32_score = computeMissScore(miss32, 300, 600, maxscore['trans32']) * int(result32[0])
+    trans64_score = computeMissScore(miss64, 1300, 2000, maxscore['trans64']) * int(result64[0])
+    trans61_score = computeMissScore(miss61, 2000, 3000, maxscore['trans61']) * int(result61[0])
+
+    total_score = csim_cscore[0] + trans32_score + trans64_score + trans61_score
+
+    # Summarize the results
+    print("\nCache Lab summary:")
+    print("{:<22s}{:>8s}{:>10s}{:>12s}".format("", "Points", "Max pts", "Misses"))
+    print("{:<22s}{:>8.1f}{:>10d}".format("Csim correctness", csim_cscore[0],
+                                          maxscore['csim']))
+
+    misses = str(miss32)
+    if miss32 == 2**31 - 1:
+        misses = "invalid"
+    print("{:<22s}{:>8.1f}{:>10d}{:>12s}".format("Trans perf 32x32", trans32_score,
+                                                 maxscore['trans32'], misses))
+
+    misses = str(miss64)
+    if miss64 == 2**31 - 1:
+        misses = "invalid"
+    print("{:<22s}{:>8.1f}{:>10d}{:>12s}".format("Trans perf 64x64", trans64_score,
+                                                 maxscore['trans64'], misses))
+
+    misses = str(miss61)
+    if miss61 == 2**31 - 1:
+        misses = "invalid"
+    print("{:<22s}{:>8.1f}{:>10d}{:>12s}".format("Trans perf 61x67", trans61_score,
+                                                 maxscore['trans61'], misses))
+
+    print("{:>22s}{:>8.1f}{:>10d}".format("Total points", total_score,
+                                          maxscore['csim'] +
+                                          maxscore['trans32'] +
+                                          maxscore['trans64'] +
+                                          maxscore['trans61']))
+
+    # Emit autoresult string for Autolab if called with -A option
+    if autograde:
+        autoresult = "{:.1f}:{}:{}:{}".format(total_score, miss32, miss64, miss61)
+        print(f"\nAUTORESULT_STRING={autoresult}")
+
+
+if __name__ == "__main__":
+    main()
